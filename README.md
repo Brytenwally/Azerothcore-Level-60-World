@@ -124,6 +124,7 @@ notes](#design-notes).
 
 ```bash
 pip install -r requirements.txt
+pip install -r requirements-dev.txt   # optional: pytest, for the automated tests
 ```
 
 Credentials default to `127.0.0.1:3306`, user `acore`, password `acore`, db
@@ -164,7 +165,15 @@ python train_brain.py   # one-time (or occasional) - builds blizzlike_master_bra
 ```
 
 Steps 1→2→3→4→5 must run in that order every time - each reads the
-previous step's output. Useful variations:
+previous step's output. `python run_pipeline.py` runs steps 1-4 for you
+(plus `report.py`, which writes a readable summary to `plans/report.md`)
+and stops at the first failure; it never writes to the database.
+
+**Try it on a test copy first** - see [TESTING.md](TESTING.md):
+`make_test_db.py` copies your world DB, `verify.py` checks it before and
+after, and `restore.py` puts it back.
+
+Useful variations:
 
 ```bash
 # Much faster than --apply for large runs: write SQL, then bulk-import it
@@ -190,6 +199,11 @@ python restore.py --apply
 | `spell_nerf.py` | Read-only. Finds and plans mob-cast spell changes |
 | `executor.py` | Applies any/all of the above plans to the live DB, or exports them as a standalone `.sql` file. Dry-run by default |
 | `restore.py` | Restores tables to their pre-tool state from the backups `executor.py` creates |
+| `run_pipeline.py` | Runs brain → item_scaler → spell_nerf → report → executor dry run in order, stops on failure. Never writes to the DB |
+| `report.py` | Read-only. Summarises the current plans in `plans/report.md`: level bands per map now vs planned, counts, warnings |
+| `verify.py` | Read-only consistency checks (broken spawn/loot/vendor/quest references, invisible creatures, keyless backups, missing clones), compared against a saved baseline; `--idempotency` checks a second run would change nothing |
+| `make_test_db.py` | Copies your world DB into a throwaway test database (or builds one from AzerothCore's SQL files) |
+| `scaler_log.py` | Shared console logging; scripts that use it accept `-q` (quiet) and `-v` (verbose) |
 | `spell_lookup.py` | Parses `Spell.csv`, classifies on-equip item spells (e.g. hidden Attack Power), builds `spell_dbc`-ready rows with correct column names/types |
 | `spell_nerf_math.py` | Pure math: reads `HP_Values.ods`, classifies spell effects as damage/heal/neither, computes nerfed magnitudes |
 | `boss_script_parser.py` | Parses boss `.cpp` files for spell IDs (from `enum Spells {...}` blocks) and the AI struct name (→ `creature_template.ScriptName`) |
@@ -268,7 +282,20 @@ useful if something looks wrong and you want to know if it's intentional.
 ## Safety net & recovery
 
 - **Every `--apply` run backs up the tables it's about to touch first**
-  (`<table>_backup_<timestamp>`).
+  (`<table>_backup_<timestamp>`), with `CREATE TABLE ... LIKE` so backups
+  keep their primary keys and indexes. All backups of one run share one
+  timestamp.
+- **All data changes go in one transaction.** Backups and state tables are
+  created first (MySQL commits table creation by itself), then every
+  UPDATE/INSERT runs in a single transaction: if anything fails, nothing is
+  changed. The exported `.sql` file has the same layout (part 1: tables and
+  backups, part 2: one transaction).
+- **Stale plans are refused.** Each plan file records which database it was
+  made against and the row counts of the tables it reads. `executor.py`
+  checks this, and checks that every row still has the values the plan
+  expects, before asking for confirmation. Every UPDATE also re-checks the
+  old values, so a plan can't be applied twice or over someone else's
+  changes - re-run the pipeline instead.
 - **Idempotent by default** - every applied change is logged to a small
   state table, so re-running the pipeline won't re-shift something already
   shifted. This only protects you going forward; if you ran an early
@@ -276,9 +303,15 @@ useful if something looks wrong and you want to know if it's intentional.
   first.
 - **`restore.py`** finds every backup and restores each table to its
   *earliest* backup by default - genuinely back to before this tool ever
-  touched it, not just undoing the most recent run.
+  touched it, not just undoing the most recent run. It now also covers
+  `spell_dbc`, clears the matching state tables, restores `creature` and
+  `creature_template` together (restoring only one would break clones), and
+  swaps tables in one atomic rename. The table it replaces is kept as
+  `<table>_pre_restore_<timestamp>`, and backups are kept.
 - **`--export-sql`** (automatic on a dry run) gives you a full, reviewable,
   standalone `.sql` file before anything touches the live database.
+- **`verify.py`** compares the database against a baseline saved before
+  applying, so you can see whether the scaler broke any references.
 
 ## Known limitations & roadmap
 

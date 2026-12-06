@@ -24,7 +24,7 @@ import json
 import os
 import sys
 
-from config import (SCRIPT_DIR, CREATURE_STATE_TABLE, ITEM_STATE_TABLE, MAP_NAMES)
+from config import SCRIPT_DIR, CREATURE_STATE_TABLE, ITEM_STATE_TABLE
 from db import get_connection, table_exists, table_columns, has_primary_key
 import scaler_log
 
