@@ -21,7 +21,7 @@ from config import (
     CREATURE_TYPE_CRITTER, MIN_LEVEL_FLOOR, MIN_QUEST_LEVEL_FLOOR,
     CLONE_ENTRY_OFFSET, PLAN_DIR, CREATURE_STATE_TABLE, QUEST_STATE_TABLE,
 )
-from db import get_connection, table_columns, table_exists, resolve_column, get_processed_ids
+from db import get_connection, table_columns, table_exists, resolve_column, get_processed_ids, plan_meta
 
 # Every map id we'll consider - now includes Outland, Northrend, and every
 # TBC/WotLK leveling dungeon (see config.TARGET_MAPS for the full registry
@@ -368,6 +368,8 @@ def main():
         creature_plan = analyze_creatures(conn)
         print("Analyzing quests...")
         quest_plan = analyze_quests(conn)
+        creature_plan["meta"] = plan_meta(conn, "creature_plan")
+        quest_plan["meta"] = plan_meta(conn, "quest_plan")
 
     with open(os.path.join(PLAN_DIR, "creature_plan.json"), "w") as f:
         json.dump(creature_plan, f, indent=2)

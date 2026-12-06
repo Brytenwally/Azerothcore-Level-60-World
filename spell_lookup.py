@@ -327,7 +327,7 @@ def spell_dbc_targeted_update_sql(spell_id, effect_changes, id_col="ID"):
     return stmt, params
 
 
-
+if __name__ == "__main__":
     # Standalone sanity check - this module has no other CLI, it's normally
     # only imported by item_scaler.py. Run this directly to confirm Spell.csv
     # is being found and parsed correctly before running the full pipeline.

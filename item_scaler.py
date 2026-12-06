@@ -52,7 +52,7 @@ from collections import defaultdict
 
 from config import (LEVEL_SHIFT, MAP_NAMES, MAP_CAP_LEVEL, PLAN_DIR, CLONE_ENTRY_OFFSET,
                     ITEM_STATE_TABLE, SPELL_CSV_PATH, BRAIN_PKL_PATH)
-from db import get_connection, table_columns, table_exists, resolve_column, get_processed_ids
+from db import get_connection, table_columns, table_exists, resolve_column, get_processed_ids, plan_meta
 import spell_lookup
 import blizzlike_brain
 
@@ -888,6 +888,10 @@ def main():
     with get_connection() as conn:
         print("Analyzing items...")
         item_plan = analyze_items(conn)
+        item_plan["meta"] = plan_meta(conn, "item_plan", based_on={
+            "creature_plan": load_plan("creature_plan").get("meta", {}).get("created_at"),
+            "quest_plan": load_plan("quest_plan").get("meta", {}).get("created_at"),
+        })
 
     with open(os.path.join(PLAN_DIR, "item_plan.json"), "w") as f:
         json.dump(item_plan, f, indent=2, default=str)

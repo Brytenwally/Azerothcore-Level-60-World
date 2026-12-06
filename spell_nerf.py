@@ -30,7 +30,7 @@ import os
 from collections import defaultdict
 
 from config import PLAN_DIR, SPELL_CSV_PATH, HP_VALUES_PATH, BOSS_SCRIPTS_DIR, SPELL_NERF_STATE_TABLE
-from db import get_connection, table_columns, table_exists, resolve_column, get_processed_ids
+from db import get_connection, table_columns, table_exists, resolve_column, get_processed_ids, plan_meta
 import spell_lookup
 import spell_nerf_math as snm
 import boss_script_parser as bsp
@@ -372,6 +372,9 @@ def main():
     with get_connection() as conn:
         print("Analyzing creature-cast spells...")
         spell_plan = analyze_spells(conn)
+        spell_plan["meta"] = plan_meta(conn, "spell_plan", based_on={
+            "creature_plan": load_creature_plan().get("meta", {}).get("created_at"),
+        })
 
     with open(os.path.join(PLAN_DIR, "spell_plan.json"), "w") as f:
         json.dump(spell_plan, f, indent=2, default=str)

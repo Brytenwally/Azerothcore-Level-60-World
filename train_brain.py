@@ -1,24 +1,34 @@
-import mysql.connector
+import os
+import sys
+import warnings
+
 import pandas as pd
 import joblib
-import warnings
+import pymysql
+
+from config import DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, BRAIN_PKL_PATH, SCRIPT_DIR
 
 warnings.filterwarnings("ignore")
 
 print("Step 1: Connecting to AzerothCore Database...")
+# Same credentials as every other script: config.py defaults, overridable
+# with the AC_DB_* environment variables.
 db_config = {
-    "host": "127.0.0.1",
-    "user": "acore",
-    "password": "acore",
-    "database": "acore_world",
-    "port": 3306
+    "host": DB_HOST,
+    "user": DB_USER,
+    "password": DB_PASSWORD,
+    "database": DB_NAME,
+    "port": DB_PORT,
+    "charset": "utf8mb4",
 }
 
+MATERIAL_LIBRARY_PATH = os.path.join(SCRIPT_DIR, "material_library.joblib")
+
 try:
-    conn = mysql.connector.connect(**db_config)
+    conn = pymysql.connect(**db_config)
 except Exception as e:
     print(f"❌ Connection Failed! Error: {e}")
-    exit()
+    sys.exit(1)
 
 print("Step 2: Extracting baseline reference frames...")
 query = """
@@ -482,7 +492,7 @@ def build_slot_fallback(where_clause, label, is_weapon=False):
     """
     print(f" -> Building {label} stat profiles from actual item data...")
 
-    conn2 = mysql.connector.connect(**db_config)
+    conn2 = pymysql.connect(**db_config)
     slot_query = f"""
         SELECT entry, name, itemlevel, Quality, class, subclass, InventoryType, displayid, delay,
                dmg_min1, dmg_max1, armor, Material, sheath, SellPrice,
@@ -1118,7 +1128,7 @@ weapons_df = df[(df['class'] == 2) & (df['delay'] > 0)]
 subclass_delays = weapons_df.groupby('subclass')['delay'].mean().round().astype(int).to_dict()
 
 # Save this library alongside your other brain data
-joblib.dump(material_library, 'material_library.joblib')
+joblib.dump(material_library, MATERIAL_LIBRARY_PATH)
 
 
 
@@ -1128,7 +1138,7 @@ for (c, sc, q), group in df.groupby(['class', 'subclass', 'Quality']):
     material_library[(c, sc, q)] = valid_pairs
 
 # Save this library alongside your other brain data
-joblib.dump(material_library, 'material_library.joblib')
+joblib.dump(material_library, MATERIAL_LIBRARY_PATH)
 master_brain = {
     "lookup_database": lookup_database,
     "slot_budget_curves": slot_budget_curves,
@@ -1141,5 +1151,5 @@ master_brain = {
     "bracket_stat_costs": BRACKET_STAT_COSTS,   # per-(ilvl bracket, stat_type) regressed cost
     "ilvl_brackets": ILVL_BRACKETS,             # needed to know which bracket a given ilvl falls into
 }
-joblib.dump(master_brain, "blizzlike_master_brain.pkl")
+joblib.dump(master_brain, BRAIN_PKL_PATH)
 print("🎉 Success! Cohesive Archetype Matrix successfully compiled and exported.")

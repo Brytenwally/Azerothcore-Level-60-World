@@ -6,6 +6,11 @@ Override credentials with env vars if you don't want them hardcoded:
 """
 import os
 
+# Folder this file lives in. Every local path below (plans, CSV/ODS inputs,
+# the brain pickle) is resolved against it, so the scripts behave the same
+# no matter which working directory they are launched from.
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+
 DB_HOST = os.environ.get("AC_DB_HOST", "127.0.0.1")
 DB_PORT = int(os.environ.get("AC_DB_PORT", "3306"))
 DB_USER = os.environ.get("AC_DB_USER", "acore")
@@ -120,13 +125,13 @@ CLONE_ENTRY_OFFSET = 900000
 # converted into an equivalent literal stat and scaled like any other stat.
 # Resolved relative to the script directory so it works regardless of the
 # working directory the scripts are launched from.
-SPELL_CSV_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Spell.csv")
+SPELL_CSV_PATH = os.path.join(SCRIPT_DIR, "Spell.csv")
 
 # Pre-trained budget/stat-cost/DPS/armor model (a joblib pickle, NOT a database
 # table) built by a separate train_brain.py script run against the live DB.
 # Used to make item downscaling far more robust than a narrow live bucket
 # search, which can come up empty for uncommon item categories.
-BRAIN_PKL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "blizzlike_master_brain.pkl")
+BRAIN_PKL_PATH = os.path.join(SCRIPT_DIR, "blizzlike_master_brain.pkl")
 
 # Local ODS export of average player HP by level (levels 48-80, leveling
 # green gear - itemlevel-irrelevant), used to nerf mob-cast damage spells:
@@ -134,14 +139,14 @@ BRAIN_PKL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "blizz
 # level, so its magnitude is rescaled to deal the same % of a new-level
 # player's HP. Healing spells instead scale off the MOB's own HP change
 # (via creature_classlevelstats), not this table.
-HP_VALUES_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "HP_Values.ods")
+HP_VALUES_PATH = os.path.join(SCRIPT_DIR, "HP_Values.ods")
 
 # Folder of boss AI .cpp files (a flat folder, NOT a database table or the
 # AzerothCore source tree) - boss casting logic lives in compiled C++, not
 # SmartAI, so this is the only way to discover what spells a boss uses.
-BOSS_SCRIPTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts")
+BOSS_SCRIPTS_DIR = os.path.join(SCRIPT_DIR, "scripts")
 
-PLAN_DIR = "plans"
+PLAN_DIR = os.path.join(SCRIPT_DIR, "plans")
 
 # Tables used to remember what's already been processed, so re-running the
 # brain doesn't silently re-shift already-shifted rows.
@@ -149,3 +154,12 @@ CREATURE_STATE_TABLE = "level_scaler_creature_state"
 QUEST_STATE_TABLE = "level_scaler_quest_state"
 ITEM_STATE_TABLE = "level_scaler_item_state"
 SPELL_NERF_STATE_TABLE = "level_scaler_spell_nerf_state"
+
+# Which idempotency state table belongs to which modified table. restore.py
+# uses this to clear ONLY the state of the tables it actually restores.
+STATE_TABLE_FOR = {
+    "creature_template": CREATURE_STATE_TABLE,
+    "quest_template": QUEST_STATE_TABLE,
+    "item_template": ITEM_STATE_TABLE,
+    "spell_dbc": SPELL_NERF_STATE_TABLE,
+}
